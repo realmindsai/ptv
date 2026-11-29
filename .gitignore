@@ -12,3 +12,5 @@ src/chat/static-assets/*
 
 eval.db
 *.eval.db
+
+test-results/
