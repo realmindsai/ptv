@@ -640,3 +640,56 @@ test('recent trip: tapping it brings its params back into the controls', async (
   await expect(page.locator('#ps-hillWeight')).toHaveValue('-1');
   await expect(page.locator('#chip-flags-count')).toHaveText('1');
 });
+
+// --- ptv-3e0: dragging a pin re-plans from where it was dropped ---
+
+test('drag-pin: dropping the origin pin elsewhere fires one new plan from the new spot', async ({ page }) => {
+  const bodies = await fakePlans(page);
+  await page.goto(`${BASE}/?${PARAM_TRIP}`);
+  await page.waitForFunction(() => !!(window as any).__atlas);
+  await expect(page.locator('#results .itinerary-card')).toHaveCount(1, { timeout: 5000 });
+  expect(bodies).toHaveLength(1);
+
+  // Put the origin in a known clear part of the map (upper middle, away from the pill and
+  // the sheet), so the drag starts on the pin and not on something lying over it.
+  const start = await page.evaluate(() => {
+    const map = (window as any).__atlasMap;
+    const size = map.getSize();
+    const at = map.containerPointToLatLng([Math.round(size.x / 2), Math.round(size.y * 0.4)]);
+    map.setView(at, map.getZoom(), { animate: false });
+    return { lat: at.lat, lon: at.lng };
+  });
+  await page.evaluate((p) => (window as any).__atlas.sm.setState({ origin: p }), start);
+  const pin = page.locator('.pin--origin');
+  await expect(pin).toBeVisible();
+  const box = (await pin.boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const onTop = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.className ?? '', from);
+  expect(onTop).toContain('pin--origin');
+
+  // Drag it 90px right and 50px down: east and south.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 30, from.y + 15, { steps: 4 });
+  await page.mouse.move(from.x + 90, from.y + 50, { steps: 8 });
+  await page.mouse.up();
+
+  // One new plan, after the debounce, from the new spot; the destination has not moved.
+  await expect.poll(() => bodies.length, { timeout: 5000 }).toBe(2);
+  const moved = bodies[1].origin as { lat: number; lon: number };
+  expect(moved.lon).toBeGreaterThan(start.lon);
+  expect(moved.lat).toBeLessThan(start.lat);
+  expect(bodies[1].destination).toEqual(bodies[0].destination);
+
+  // The page agrees with the request: state, and the URL someone would share.
+  const state = await page.evaluate(() => (window as any).__atlas.sm.state.origin);
+  expect(state.lat).toBeCloseTo(moved.lat, 9);
+  expect(state.lon).toBeCloseTo(moved.lon, 9);
+  await expect.poll(() => new URL(page.url()).searchParams.get('from')).toBe(
+    `${Number(moved.lat.toFixed(5))},${Number(moved.lon.toFixed(5))}`,
+  );
+
+  // The debounce settled on one request, not one per mouse move.
+  await page.waitForTimeout(600);
+  expect(bodies).toHaveLength(2);
+});
