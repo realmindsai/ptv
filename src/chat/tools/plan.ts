@@ -177,8 +177,10 @@ export function makePlanTool(
       '  user is asking about today.\n' +
       '- Full ISO8601 with timezone offset, e.g. "2026-05-25T07:00:00+10:00" — use ' +
       '  for any other day. Australia/Melbourne is +10:00 (AEST) or +11:00 (AEDT).\n' +
-      'For arrive-by queries, the planner backs out feasible departures and picks ' +
-      'the latest one that meets the deadline.',
+      'For arrive-by queries, every route returned reaches the destination by the ' +
+      'deadline, but it is not the latest such trip: the planner only looks at trains ' +
+      'leaving two to three hours before the deadline, so a route can arrive well ' +
+      'before it. Say when it arrives; do not call it the latest option.',
     schema: zPlanArgs,
     handler: async (args: PlanArgs) => {
       const result = await planFn(buildRequest(args));
