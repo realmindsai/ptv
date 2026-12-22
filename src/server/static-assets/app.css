@@ -209,15 +209,20 @@ body {
   line-height: 1;
 }
 
+/* One line of text that wraps between stats. It was a flex row, which made every number and
+   every run of words its own item: the words wrapped inside their items and the row ran out
+   past the card's right edge on a phone (ptv-bhz). */
 .itinerary-card__meta {
-  display: flex;
-  gap: 12px;
+  line-height: 1.6;
   font-family: var(--mono);
   font-size: 12px;
   color: var(--rmai-fg-2);
   font-variant-numeric: tabular-nums;
   margin-top: 8px;
 }
+
+/* A number stays on the same line as its unit. */
+.card-stat { white-space: nowrap; }
 
 /* ─── Mono numbers ─── */
 .mono {

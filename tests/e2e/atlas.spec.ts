@@ -693,3 +693,56 @@ test('drag-pin: dropping the origin pin elsewhere fires one new plan from the ne
   await page.waitForTimeout(600);
   expect(bodies).toHaveLength(2);
 });
+
+// --- ptv-bhz: the card's summary line fits a phone ---
+
+test('itinerary card: the full summary line stays inside the card on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.route('**/api/plan', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        query: {},
+        itineraries: [{
+          labels: ['recommended'], totalTimeMin: 71, bikeKm: 18.4, bikeMin: 30,
+          trainKm: 20, trainMin: 34, waitMin: 12, transfers: 1, ascendM: 121, bikeKmOnPath: 13.8,
+          legs: [
+            { mode: 'bike', from: { lat: -37.78, lon: 144.96 }, to: { lat: -37.8, lon: 144.95 }, km: 5, min: 18 },
+            { mode: 'train', from: { lat: -37.8, lon: 144.95 }, to: { lat: -37.84, lon: 144.93 }, routeName: 'Hurstbridge',
+              departUtc: '2026-12-22T21:00:00Z', arriveUtc: '2026-12-22T21:34:00Z' },
+            { mode: 'bike', from: { lat: -37.84, lon: 144.93 }, to: { lat: -37.86, lon: 144.92 }, km: 3, min: 12 },
+          ],
+        }],
+      }),
+    });
+  });
+  await page.goto(`${BASE}/?${PARAM_TRIP}`);
+  const meta = page.locator('#results .itinerary-card__meta');
+  await expect(meta).toHaveText(/18\.4\s+km bike ·\s+1\s+transfers ·\s+34\s+min train · 12 min wait · 121 m ↑ · 75% path/);
+
+  const box = await meta.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const text = range.getBoundingClientRect();
+    const own = el.getBoundingClientRect();
+    return { scroll: el.scrollWidth, client: el.clientWidth, textRight: text.right, ownRight: own.right };
+  });
+  // Nothing runs out past the right edge of the line's own box.
+  expect(box.scroll).toBeLessThanOrEqual(box.client);
+  expect(box.textRight).toBeLessThanOrEqual(box.ownRight + 0.5);
+
+  // No number is split from its unit across lines: each of the six stats is one line high,
+  // and the six do not all fit on one line at this width, so the line did wrap between them.
+  const stats = await meta.evaluate((el) => {
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+    return {
+      lineHeight,
+      heights: [...el.querySelectorAll('.card-stat')].map((s) => s.getBoundingClientRect().height),
+      tops: new Set([...el.querySelectorAll('.card-stat')].map((s) => Math.round(s.getBoundingClientRect().top))).size,
+    };
+  });
+  expect(stats.heights).toHaveLength(6);
+  for (const h of stats.heights) expect(h).toBeLessThan(stats.lineHeight * 1.5);
+  expect(stats.tops).toBeGreaterThan(1);
+});
