@@ -746,3 +746,51 @@ test('itinerary card: the full summary line stays inside the card on a phone', a
   for (const h of stats.heights) expect(h).toBeLessThan(stats.lineHeight * 1.5);
   expect(stats.tops).toBeGreaterThan(1);
 });
+
+// --- ptv-cw5: a recent trip's row shows its segments as a thin bar ---
+
+test('recents: a planned trip is listed with a thin segment bar, one cell per leg', async ({ page }) => {
+  await page.route('**/api/plan', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        query: {},
+        itineraries: [{
+          labels: ['recommended'], totalTimeMin: 71, bikeKm: 8, bikeMin: 30,
+          trainKm: 20, trainMin: 34, waitMin: 7, transfers: 0,
+          legs: [
+            { mode: 'bike', from: { lat: -37.78, lon: 144.96 }, to: { lat: -37.8, lon: 144.95 }, km: 5, min: 18 },
+            { mode: 'train', from: { lat: -37.8, lon: 144.95 }, to: { lat: -37.84, lon: 144.93 }, routeName: 'Hurstbridge',
+              departUtc: '2026-12-22T21:00:00Z', arriveUtc: '2026-12-22T21:34:00Z' },
+            { mode: 'bike', from: { lat: -37.84, lon: 144.93 }, to: { lat: -37.86, lon: 144.92 }, km: 3, min: 12 },
+          ],
+        }],
+      }),
+    });
+  });
+  await page.goto(`${BASE}/?${PARAM_TRIP}`);
+  await expect(page.locator('#results .itinerary-card')).toHaveCount(1, { timeout: 5000 });
+
+  // A fresh visit lists the trip in the recents accordion, open at full height.
+  await page.goto(BASE);
+  await page.waitForFunction(() => !!(window as any).__atlas);
+  const bar = page.locator('.recents-row[data-recent="0"] .seg-bar--mini');
+  await expect(bar).toBeVisible();
+  await expect(bar.locator('.seg')).toHaveCount(3);
+  await expect(bar.locator('.seg__min')).toHaveCount(0);
+
+  const shape = await bar.evaluate((el) => {
+    const row = el.closest('.recents-row')!.getBoundingClientRect();
+    const own = el.getBoundingClientRect();
+    const cells = [...el.querySelectorAll('.seg')].map((c) => c.getBoundingClientRect().width);
+    return { height: own.height, insideRow: own.left >= row.left && own.right <= row.right, cells };
+  });
+  // 6px high over all (the page sizes boxes border-box), as the design asks.
+  expect(shape.height).toBe(6);
+  expect(shape.insideRow).toBe(true);
+  // Train (34 min) is the widest cell, then the 18 minute ride, then the 12 minute one.
+  expect(shape.cells[1]).toBeGreaterThan(shape.cells[0]);
+  expect(shape.cells[0]).toBeGreaterThan(shape.cells[2]);
+  expect(shape.cells[2]).toBeGreaterThan(0);
+});

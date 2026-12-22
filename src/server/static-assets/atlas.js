@@ -511,6 +511,20 @@ export function renderResultsError(message) {
   root.innerHTML = `<div class="error"><strong>plan failed:</strong> ${escHtml(message)}</div>`;
 }
 
+const SEGMENT_KINDS = ['bike', 'train', 'wait'];
+
+// Segments read back from storage: the list as saved, or [] when any part of it is not a
+// segment this code would have written. A row with no bar beats a row that fails to draw.
+// It lives here, not in segment-bar.js, on purpose: this file is fetched under a fresh ?v= on
+// every deploy and segment-bar.js is not, so for a few minutes after a deploy a browser can
+// pair the new atlas.js with a cached segment-bar.js. A new export imported from there would
+// fail the whole module; a new option passed to an old function is only ignored.
+function storedSegments(value) {
+  if (!Array.isArray(value)) return [];
+  const ok = value.every((s) => s && SEGMENT_KINDS.includes(s.kind) && Number.isFinite(s.min) && typeof s.label === 'string');
+  return ok ? value : [];
+}
+
 export function renderRecentsAccordion(sm) {
   const body = document.getElementById('acc-recents-body');
   if (!body) return;
@@ -530,6 +544,7 @@ export function renderRecentsAccordion(sm) {
         <span class="recents-row__from">${escHtml(r.originLabel || formatCoord(r.origin))}</span>
         <span class="recents-row__to">${escHtml(r.destinationLabel || formatCoord(r.destination))}</span>
         <span class="recents-row__ago mono">${formatAgo(r.ts)}</span>
+        ${storedSegments(r.segments).length ? segmentBarHtml(storedSegments(r.segments), { mini: true }) : ''}
       </span>
     </button>
   `).join('');
@@ -604,6 +619,8 @@ export async function firePlan(sm, opts = {}) {
           params:           { ...sm.state.params },
           totalTimeMin: top.totalTimeMin,
           bikeKm:       top.bikeKm,
+          // For the small bar on the trip's row in the recents list.
+          segments:     segmentsFromItinerary(top),
         });
       }
     } catch { /* localStorage may fail in private mode */ }

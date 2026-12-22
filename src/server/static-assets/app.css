@@ -314,6 +314,8 @@ body {
   border: 1px solid var(--rmai-border);
   margin: 8px 0 4px;
 }
+/* The thin bar on a recent-trip row: proportions only. */
+.seg-bar--mini { height: 6px; border-radius: 3px; margin: 4px 0 0; }
 .seg { display: flex; align-items: center; justify-content: center; min-width: 0; }
 .seg--bike  { background: var(--rmai-purple); color: #fff; }
 .seg--train { background: var(--rmai-fg-1);   color: #fff; }
