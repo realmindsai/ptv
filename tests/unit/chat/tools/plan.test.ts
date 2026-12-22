@@ -185,3 +185,15 @@ describe('plan tool: the trip window in a summary', () => {
     }
   });
 });
+
+// The description is what the model knows about the tool. It used to say an arrive-by search
+// "picks the latest one that meets the deadline"; the planner searches a fixed window two to
+// three hours before the deadline (seed = deadline - 180 min, 60 min of departures).
+describe('plan tool: what it tells the model about arrive-by', () => {
+  it('does not claim to return the latest trip that meets the deadline', () => {
+    const t = makePlanTool({ emit: () => {} }, vi.fn(), () => 'id');
+    expect(t.description).not.toMatch(/picks\s+the latest/);
+    expect(t.description).toMatch(/not the latest/);
+    expect(t.description).toMatch(/reaches the destination by the\s+deadline/);
+  });
+});

@@ -226,6 +226,14 @@ type K1Tuple = {
   departUtc: string; arriveUtc: string;
 };
 
+// An arrive-by deadline is for being at the destination: the last train's arrival plus the ride
+// from its station. The check on the train's arrival alone, which runs first because it needs no
+// routing, let through a trip whose train was in time and whose last ride was not.
+function endsAfterDeadline(s: SearchState, lastTrainArriveUtc: string, rideAfterMin: number): boolean {
+  if (!s.req.arriveByUtc) return false;
+  return Date.parse(lastTrainArriveUtc) + rideAfterMin * 60_000 > s.req.arriveByUtc.getTime();
+}
+
 async function planK1(s: SearchState): Promise<Itinerary[]> {
   const tuples: K1Tuple[] = [];
 
@@ -255,6 +263,7 @@ async function planK1(s: SearchState): Promise<Itinerary[]> {
 
     const bikeOut = await accessBikeRoute(s, t.access);
     const bikeIn  = await egressBikeRoute(s, t.egress);
+    if (endsAfterDeadline(s, t.arriveUtc, bikeIn.min)) continue;
     const bikeKm  = bikeOut.km + bikeIn.km;
     const bikeMin = bikeOut.min + bikeIn.min;
     const trainKm = haversineKm(t.access.coord, t.egress.coord);
@@ -422,6 +431,7 @@ async function planK2Hubs(s: SearchState): Promise<Itinerary[]> {
 
     const bikeOut = await accessBikeRoute(s, t.access);
     const bikeIn  = await egressBikeRoute(s, t.egress);
+    if (endsAfterDeadline(s, t.arrive2Utc, bikeIn.min)) continue;
     const bikeKm  = bikeOut.km + bikeIn.km;
     const bikeMin = bikeOut.min + bikeIn.min;
     const trainKm = haversineKm(t.access.coord, t.egress.coord);

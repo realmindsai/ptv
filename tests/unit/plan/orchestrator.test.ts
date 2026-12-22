@@ -20,7 +20,7 @@ function makeReq(over: Partial<PlanRequest> = {}): PlanRequest {
 }
 
 // A fake ptv() that responds based on URL prefix
-function fakePtvFactory(): {
+function fakePtvFactory(arriveLastStopUtc = '2026-05-16T23:10:00Z'): {
   ptv: (path: string, params?: Record<string, unknown>) => Promise<unknown>;
 } {
   const ptv = vi.fn(async (path: string) => {
@@ -56,7 +56,7 @@ function fakePtvFactory(): {
       return {
         departures: [
           { stop_id: 1071, scheduled_departure_utc: '2026-05-16T22:20:00Z', estimated_departure_utc: null },
-          { stop_id: 1162, scheduled_departure_utc: '2026-05-16T23:10:00Z', estimated_departure_utc: null },
+          { stop_id: 1162, scheduled_departure_utc: arriveLastStopUtc, estimated_departure_utc: null },
         ],
       };
     }
@@ -65,7 +65,7 @@ function fakePtvFactory(): {
   return { ptv };
 }
 
-function k2PtvFactory(): {
+function k2PtvFactory(arriveLastStopUtc = '2026-05-17T23:10:00Z'): {
   ptv: (path: string, params?: Record<string, unknown>) => Promise<unknown>;
 } {
   // Scenario: Rosanna(2011) → Flinders Street(1071) → Dandenong(1049).
@@ -120,7 +120,7 @@ function k2PtvFactory(): {
       return {
         departures: [
           { stop_id: 1071, scheduled_departure_utc: '2026-05-17T22:35:00Z', estimated_departure_utc: null },
-          { stop_id: 1049, scheduled_departure_utc: '2026-05-17T23:10:00Z', estimated_departure_utc: null },
+          { stop_id: 1049, scheduled_departure_utc: arriveLastStopUtc, estimated_departure_utc: null },
         ],
       };
     }
@@ -202,6 +202,63 @@ describe('plan() — happy path', () => {
     expect(it.waitMin).toBe(0);
     // bikeOut.min + bikeIn.min = 10 + 10 = 20; train run is 22:20→23:10 = 50 min.
     expect(it.totalTimeMin).toBeCloseTo(70, 5);
+  });
+
+  // The deadline is for being at the destination, so the ride after the last train counts.
+  // Deadline 01:00Z; the ride from the last station takes 10 minutes (fakeExternal). The train's
+  // arrival at that station is what varies. (The deadline itself stays put: an arrive-by search
+  // only looks at trains leaving in a fixed window before it.)
+  describe('--arrive-by counts the ride after the last train', () => {
+    const DEADLINE = new Date('2026-05-17T01:00:00Z');
+    const trainArriving = (iso: string) => plan(
+      makeReq({ departUtc: undefined, arriveByUtc: DEADLINE }),
+      { ptv: fakePtvFactory(iso).ptv, external: fakeExternal as never },
+    );
+
+    it('drops a trip whose train is in time but whose last ride ends after the deadline', async () => {
+      // Train in at 00:55, at the destination 01:05.
+      expect((await trainArriving('2026-05-17T00:55:00Z')).itineraries).toEqual([]);
+    });
+
+    it('drops a trip that ends one minute late', async () => {
+      expect((await trainArriving('2026-05-17T00:51:00Z')).itineraries).toEqual([]);
+    });
+
+    it('keeps a trip that ends exactly at the deadline', async () => {
+      const out = await trainArriving('2026-05-17T00:50:00Z');
+      expect(out.itineraries).toHaveLength(1);
+      expect(out.itineraries[0].transfers).toBe(0);
+    });
+
+    it('still drops a trip whose train itself is late', async () => {
+      expect((await trainArriving('2026-05-17T01:05:00Z')).itineraries).toEqual([]);
+    });
+
+    // Two trains; the ride from Dandenong takes 5 minutes (k2External). Deadline 00:55Z.
+    const secondTrainArriving = (iso: string) => plan(
+      {
+        from: { lat: -37.7390, lon: 145.0682 },
+        to:   { lat: -37.9871, lon: 145.2113 },
+        arriveByUtc: new Date('2026-05-18T00:55:00Z'),
+        minBikeKm: 0, maxBikeKm: 10, maxTransfers: 1, enrich: false,
+        preferBikePath: false, hillWeight: 0, goal: 'commute', mode: 'bike-train',
+      },
+      { ptv: k2PtvFactory(iso).ptv, external: k2External as never },
+    );
+
+    // Two tests, not one: a run's stop pattern is cached for the process and cleared between
+    // tests, so a second plan() in the same test would be served the first one's arrival time.
+    it('drops a trip with a change of trains whose last ride ends after the deadline', async () => {
+      // In at 00:53, at the destination 00:58.
+      expect((await secondTrainArriving('2026-05-18T00:53:00Z')).itineraries).toEqual([]);
+    });
+
+    it('keeps a trip with a change of trains that ends exactly at the deadline', async () => {
+      // In at 00:50, at the destination 00:55.
+      const kept = await secondTrainArriving('2026-05-18T00:50:00Z');
+      expect(kept.itineraries).toHaveLength(1);
+      expect(kept.itineraries[0].transfers).toBe(1);
+    });
   });
 
   it('K=2 fallback: returns itinerary with transfers=1 and 4 legs when K=1 has no shared route', async () => {
