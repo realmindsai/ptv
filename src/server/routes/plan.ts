@@ -35,11 +35,20 @@ export function registerPlan(
   const planFn = deps.planFn ?? defaultPlan;
 
   app.post<{ Body: PlanBody }>('/api/plan', async (req, reply) => {
+    // PRD N5: one log line per plan request, whichever way it ends. `ms` is the whole request up
+    // to the point the answer is known, so a cache hit and a fresh plan can be told apart by it.
+    const started = process.hrtime.bigint();
+    const logPlan = (fields: Record<string, unknown>): void => {
+      const ms = Math.round(Number(process.hrtime.bigint() - started) / 1e6);
+      req.log.info({ plan: { ...fields, ms } }, 'plan request');
+    };
+
     let resolved: PlanRequest;
     try {
       resolved = await resolveRequest(req.body, deps.nominatim);
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
+      logPlan({ outcome: 'bad_input', error: msg });
       reply.code(400);
       if ((req.headers.accept ?? '').includes('text/html')) {
         reply.type('text/html; charset=utf-8');
@@ -51,12 +60,15 @@ export function registerPlan(
     const key = planCacheKey(resolved as unknown as Record<string, unknown>);
     reply.header('x-plan-key', key);
     let result = (await deps.cache?.get<PlanResult>('plan', key)) ?? null;
+    // 'off' is a server with no cache at all, which a miss on every request would otherwise hide.
+    const cache = !deps.cache ? 'off' : result ? 'hit' : 'miss';
     if (!result) {
       try {
         result = await planFn(resolved);
         await deps.cache?.setex('plan', key, 600, result);
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : String(e);
+        logPlan({ outcome: 'failed', cache, key, params: resolved, error: msg });
         reply.code(500);
         if ((req.headers.accept ?? '').includes('text/html')) {
           reply.type('text/html; charset=utf-8');
@@ -65,6 +77,7 @@ export function registerPlan(
         return { error: { code: 'PLAN_FAILED', message: msg } };
       }
     }
+    logPlan({ outcome: 'ok', cache, key, params: resolved, itineraries: result.itineraries.length });
 
     if ((req.headers.accept ?? '').includes('text/html')) {
       reply.type('text/html; charset=utf-8');
