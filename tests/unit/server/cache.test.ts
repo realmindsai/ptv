@@ -18,6 +18,21 @@ describe('Cache', () => {
     expect(await client.get('ptv:geocode:q')).toBe(JSON.stringify('v'));
   });
 
+  it('keeps (ns, k) pairs apart when a segment contains a colon', async () => {
+    // 'ptv:a:b:c' used to be both ('a', 'b:c') and ('a:b', 'c') (ptv-put).
+    await cache.setex('a', 'b:c', 60, 'first');
+    await cache.setex('a:b', 'c', 60, 'second');
+    expect(await cache.get('a', 'b:c')).toBe('first');
+    expect(await cache.get('a:b', 'c')).toBe('second');
+  });
+
+  it('keeps a literal %3A apart from an escaped colon', async () => {
+    await cache.setex('geocode', 'a:b', 60, 'colon');
+    await cache.setex('geocode', 'a%3Ab', 60, 'literal');
+    expect(await cache.get('geocode', 'a:b')).toBe('colon');
+    expect(await cache.get('geocode', 'a%3Ab')).toBe('literal');
+  });
+
   it('returns null when get target missing', async () => {
     expect(await cache.get('plan', 'missing')).toBeNull();
   });

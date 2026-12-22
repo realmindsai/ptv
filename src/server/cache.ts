@@ -4,7 +4,12 @@ export class Cache {
   constructor(private readonly client: Pick<Redis, 'get' | 'setex'>) {}
 
   private key(ns: string, k: string): string {
-    return `ptv:${ns}:${k}`;
+    // ':' separates the segments, so one inside a segment is escaped; '%' is
+    // escaped too, or a literal "%3A" would collide with an escaped colon.
+    // Keys without either character are unchanged, so existing entries stay
+    // reachable (ptv-put).
+    const seg = (s: string) => s.replace(/%/g, '%25').replace(/:/g, '%3A');
+    return `ptv:${seg(ns)}:${seg(k)}`;
   }
 
   async get<T>(ns: string, k: string): Promise<T | null> {
