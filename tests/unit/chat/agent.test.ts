@@ -2,6 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { z } from 'zod';
 import { runTurn } from '../../../src/chat/agent';
 import type { SseEvent } from '../../../src/chat/types';
+import { captureAgentLog } from '../llm/agent-log';
+
+const log = captureAgentLog();
 
 function streamFromChunks(chunks: object[]): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -49,6 +52,7 @@ describe('runTurn (OpenRouter)', () => {
     expect(events[0]).toEqual({ type: 'turn_start' });
     expect(events.find((e) => e.type === 'text_delta' && e.delta === 'hello')).toBeTruthy();
     expect(events[events.length - 1]).toEqual({ type: 'turn_end' });
+    expect(log.lines()).toEqual([expect.objectContaining({ msg: 'ptv-chat:turn_summary', sdkMsgCount: 1, tools: {} })]);
   });
 
   it('errors cleanly when OPENROUTER_API_KEY is missing', async () => {
@@ -59,5 +63,7 @@ describe('runTurn (OpenRouter)', () => {
       { tools: {} as any, model: 'test/model' } as any,
     )) events.push(ev);
     expect(events.find((e) => e.type === 'error')).toBeTruthy();
+    // It stops before the agent loop starts, so nothing is logged.
+    expect(log.lines()).toEqual([]);
   });
 });
