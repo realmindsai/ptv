@@ -8,37 +8,19 @@ Standalone chat-driven trip planner. Sibling to ptv-web. Spec:
 
 ```bash
 npm run build
-PTV_DEV_ID=... PTV_API_KEY=... \
+PTV_DEV_ID=... PTV_API_KEY=... OPENROUTER_API_KEY=... \
   node dist/index.js chat-serve --port 8086 --host 127.0.0.1
 # Open http://127.0.0.1:8086
 ```
 
-The Claude Agent SDK reads subscription credentials from `~/.claude/` on the
-host. Run `claude login` once on the dev box if you haven't already.
+The chat calls a model through OpenRouter (`src/llm/openrouter.ts`), so it
+needs `OPENROUTER_API_KEY`. `MODEL` picks the model (default
+`anthropic/claude-haiku-4.5`). It reads no Claude Code credentials and no
+`~/.claude/` files.
 
 ## Production deploy on totoro
 
-### 1. One-time: seed the `claude-creds` Docker volume
-
-The container mounts `~/.claude` **read-write** so the Agent SDK can persist
-refreshed OAuth tokens (a read-only mount causes HTTP 401 the moment the
-short-lived access token expires, ~30 min after first use). Seed the volume
-from totoro's host filesystem (where `claude login` must have already been
-run):
-
-```bash
-docker volume create claude-creds
-docker run --rm \
-  -v claude-creds:/dst \
-  -v $HOME/.claude:/src:ro \
-  alpine sh -c "cp -r /src/. /dst/"
-```
-
-After seeding, the SDK refreshes tokens autonomously. Re-seed only if the
-refresh token itself is invalidated (e.g. after explicit `claude logout` or
-session revoke) — follow-up bead `ptv-2er` tracks an auto-refresh sidecar.
-
-### 2. (Optional) Photon geocoder
+### 1. (Optional) Photon geocoder
 
 Nominatim is a token-matching search over OSM names — it misses places when
 users say "CERES Environment Park" but OSM has it as "CERES Community Gardens".
@@ -101,7 +83,7 @@ networks:
 When wiring into ptv-chat, set `PHOTON_URL=http://photon:2322` — the geocode
 tool falls back to Nominatim if Photon is unset or returns nothing.
 
-### 3. Build + start the container
+### 2. Build + start the container
 
 ```bash
 docker build -f Dockerfile.chat -t ptv-chat:latest .
@@ -136,11 +118,12 @@ transport security.
 - Browser SPA (`web-chat/`) bundled by esbuild into `src/chat/static-assets/`.
 - Fastify app at `src/chat/` serves the SPA + a single SSE endpoint:
   `POST /api/chat`.
-- Each user turn opens an SSE stream for the duration of one Agent SDK
-  `query()` invocation. Five tools available to Claude:
-  - `geocode`, `plan`, `bike_route`, `search_stops`, `nearby_stops`.
+- Each user turn opens an SSE stream for the duration of one agent loop
+  against OpenRouter (`runAgentLoop` in `src/llm/openrouter.ts`). Six tools
+  are available to the model:
+  - `geocode`, `plan`, `bike_route`, `search_stops`, `nearby_stops`, `schedule`.
 - Itinerary geometry is streamed to the browser as `path_add` events while
-  Claude only sees compact summaries — token discipline.
+  the model only sees compact summaries — token discipline.
 - Conversation state lives in `localStorage`; server is stateless.
 
 ## Not yet shipped (open follow-up beads after v1)
@@ -150,7 +133,6 @@ transport security.
 - Save / share a plan via URL hash.
 - Strava popularity overlay on chat-generated paths.
 - Voice input.
-- Auto-refresh of mounted Claude creds.
 
 ## Conversation logging (production)
 
