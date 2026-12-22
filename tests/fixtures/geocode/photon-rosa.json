@@ -1,0 +1,123 @@
+{
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "osm_key": "place",
+    "osm_value": "suburb",
+    "name": "Rosanna",
+    "city": "City of Banyule",
+    "state": "Victoria",
+    "country": "Australia",
+    "countrycode": "AU"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     145.0696349,
+     -37.7396345
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "osm_key": "highway",
+    "osm_value": "tertiary",
+    "name": "Rosamond Road",
+    "district": "Footscray",
+    "city": "City of Maribyrnong",
+    "state": "Victoria",
+    "country": "Australia",
+    "countrycode": "AU"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     144.8832085,
+     -37.7879823
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "osm_key": "highway",
+    "osm_value": "tertiary",
+    "name": "Rosamond Road",
+    "district": "Maribyrnong",
+    "city": "City of Maribyrnong",
+    "state": "Victoria",
+    "country": "Australia",
+    "countrycode": "AU"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     144.8844539,
+     -37.7811814
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "osm_key": "highway",
+    "osm_value": "residential",
+    "name": "Rosala Avenue",
+    "district": "Altona North",
+    "city": "City of Hobsons Bay",
+    "state": "Victoria",
+    "country": "Australia",
+    "countrycode": "AU"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     144.8414029,
+     -37.8281013
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "osm_key": "highway",
+    "osm_value": "trunk",
+    "name": "Rosanna Road",
+    "district": "Rosanna",
+    "city": "City of Banyule",
+    "state": "Victoria",
+    "country": "Australia",
+    "countrycode": "AU"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     145.0721306,
+     -37.7436611
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "osm_key": "highway",
+    "osm_value": "residential",
+    "name": "Rosanna Street",
+    "district": "Carnegie",
+    "city": "City of Glen Eira",
+    "state": "Victoria",
+    "country": "Australia",
+    "countrycode": "AU"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     145.0554493,
+     -37.8982757
+    ]
+   }
+  }
+ ]
+}

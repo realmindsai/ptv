@@ -6,7 +6,7 @@ import {
 } from './types';
 
 const EARTH_KM = 6371;
-function haversineKm(a: LatLon, b: LatLon): number {
+export function haversineKm(a: LatLon, b: LatLon): number {
   const toRad = (d: number) => (d * Math.PI) / 180;
   const dLat = toRad(b.lat - a.lat);
   const dLon = toRad(b.lon - a.lon);
