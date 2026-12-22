@@ -3,6 +3,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { createChatApp } from '../../../src/chat/server';
+import { NOOP_LOGGER } from '../../../src/chat/log/types';
 
 let app: FastifyInstance | undefined;
 afterEach(async () => {
@@ -22,19 +23,19 @@ function directives(header: string | string[] | undefined): Map<string, string[]
 
 describe('Content-Security-Policy-Report-Only', () => {
   it('is sent on every response while the policy is being measured', async () => {
-    app = createChatApp({ logger: false });
+    app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({ method: 'GET', url: '/healthz' });
     expect(res.headers['content-security-policy-report-only']).toBeDefined();
   });
 
   it('is not yet enforced, so a wrong guess cannot break the map', async () => {
-    app = createChatApp({ logger: false });
+    app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({ method: 'GET', url: '/healthz' });
     expect(res.headers['content-security-policy']).toBeUndefined();
   });
 
   it("allows scripts only from the site itself, with no 'unsafe-inline' or 'unsafe-eval'", async () => {
-    app = createChatApp({ logger: false });
+    app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({ method: 'GET', url: '/healthz' });
     const d = directives(res.headers['content-security-policy-report-only']);
     expect(d.get('script-src')).toEqual(["'self'"]);
@@ -42,14 +43,14 @@ describe('Content-Security-Policy-Report-Only', () => {
   });
 
   it('lets Leaflet load OpenStreetMap tiles and the GPX blob, and nothing else off-site for images', async () => {
-    app = createChatApp({ logger: false });
+    app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({ method: 'GET', url: '/healthz' });
     const img = directives(res.headers['content-security-policy-report-only']).get('img-src');
     expect(img).toEqual(["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org']);
   });
 
   it('keeps chat traffic same-origin and closes plugins, base-tag and form hijacking', async () => {
-    app = createChatApp({ logger: false });
+    app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({ method: 'GET', url: '/healthz' });
     const d = directives(res.headers['content-security-policy-report-only']);
     expect(d.get('connect-src')).toEqual(["'self'"]);
@@ -60,7 +61,7 @@ describe('Content-Security-Policy-Report-Only', () => {
   });
 
   it('sends violation reports to the app itself', async () => {
-    app = createChatApp({ logger: false });
+    app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({ method: 'GET', url: '/healthz' });
     expect(directives(res.headers['content-security-policy-report-only']).get('report-uri')).toEqual(['/csp-report']);
   });
@@ -76,7 +77,7 @@ describe('POST /csp-report', () => {
   };
 
   it('accepts a browser report (application/csp-report) and answers 204', async () => {
-    app = createChatApp({ logger: false });
+    app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({
       method: 'POST',
       url: '/csp-report',
@@ -87,7 +88,7 @@ describe('POST /csp-report', () => {
   });
 
   it('accepts the Reporting API form (application/reports+json)', async () => {
-    app = createChatApp({ logger: false });
+    app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({
       method: 'POST',
       url: '/csp-report',
@@ -98,7 +99,7 @@ describe('POST /csp-report', () => {
   });
 
   it('refuses an oversized body, since the endpoint is public and unauthenticated', async () => {
-    app = createChatApp({ logger: false });
+    app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({
       method: 'POST',
       url: '/csp-report',

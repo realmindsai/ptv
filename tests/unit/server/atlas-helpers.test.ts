@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
+import './leaflet-warning';
 // @ts-expect-error - importing untyped JS module
 import { formatCoord, parseDecimalCoord, isValidLatLon, debounce, encodePlanBody, DEFAULTS, createStateMachine, projectToPill, activateItinerary } from '../../../src/server/static-assets/atlas.js';
 
