@@ -33,3 +33,33 @@ describe('segmentBarHtml', () => {
     expect(html).toContain('style="flex:48"');
   });
 });
+
+describe('segmentBarHtml, the mini form for a recent-trip row (ptv-cw5)', () => {
+  const segs = [
+    { kind: 'bike',  min: 18, label: '5.0km' },
+    { kind: 'train', min: 34, label: 'Hurstbridge' },
+    { kind: 'bike',  min: 12, label: '3.0km' },
+  ];
+
+  it('keeps the proportions and drops the minute labels', () => {
+    const html = segmentBarHtml(segs, { mini: true });
+    expect(html).toContain('class="seg-bar seg-bar--mini"');
+    expect(html).toContain('style="flex:18"');
+    expect(html).toContain('style="flex:34"');
+    expect(html).toContain('style="flex:12"');
+    expect(html).not.toContain('seg__min');
+  });
+
+  it('leaves the full-size bar as it was', () => {
+    const html = segmentBarHtml(segs);
+    expect(html).toContain('class="seg-bar"');
+    expect(html).toContain('<span class="seg__min">18m</span>');
+    expect(html).toBe(segmentBarHtml(segs, {}));
+  });
+
+  it('renders nothing for a trip with no segments, where the full-size bar shows an empty track', () => {
+    expect(segmentBarHtml([], { mini: true })).toBe('');
+    expect(segmentBarHtml(undefined, { mini: true })).toBe('');
+    expect(segmentBarHtml([])).toBe('<div class="seg-bar seg-bar--empty"></div>');
+  });
+});
