@@ -515,3 +515,128 @@ test('accordions are independent — opening one does not close another', async 
   await expect(page.locator('#acc-goal')).toHaveAttribute('data-acc-active', '');
   await expect(page.locator('#acc-when')).not.toHaveAttribute('data-acc-active', '');
 });
+
+// --- ptv-65m: a trip's params reach the settings controls, not only the plan request ---
+
+const PARAM_TRIP = 'from=-37.78,144.96&to=-37.86,144.92';
+
+/** Answer every plan with one fake itinerary; returns the list of request bodies seen. */
+async function fakePlans(page: import('@playwright/test').Page): Promise<Array<Record<string, unknown>>> {
+  const bodies: Array<Record<string, unknown>> = [];
+  await page.route('**/api/plan', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    bodies.push(JSON.parse(route.request().postData() ?? '{}'));
+    await route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({
+        query: {},
+        itineraries: [{
+          labels: ['recommended'], totalTimeMin: 25, bikeKm: 8, bikeMin: 25,
+          trainKm: 0, trainMin: 0, waitMin: 0, transfers: 0,
+          legs: [{ mode: 'bike', from: { lat: -37.78, lon: 144.96 }, to: { lat: -37.86, lon: 144.92 }, km: 8, min: 25 }],
+        }],
+      }),
+    });
+  });
+  return bodies;
+}
+
+test('URL load with params: the controls and chips show the shared trip, and a settings tap keeps it', async ({ page }) => {
+  const bodies = await fakePlans(page);
+  await page.goto(`${BASE}/?${PARAM_TRIP}&mode=bike-only&goal=max-path&arriveBy=08:30&minBikeKm=2&maxBikeKm=25&maxTransfers=2&hillWeight=1.5&minOnPathFraction=0.4&preferBikePath=1`);
+  await page.waitForFunction(() => !!(window as any).__atlas);
+  await expect(page.locator('#results .itinerary-card')).toHaveCount(1, { timeout: 5000 });
+  expect(bodies).toHaveLength(1);
+  expect(bodies[0]).toMatchObject({ goal: 'max-path', mode: 'bike-only', arriveBy: '08:30' });
+
+  // The hidden inputs the settings sync reads.
+  await expect(page.locator('#param-goal')).toHaveValue('max-path');
+  await expect(page.locator('#param-mode')).toHaveValue('bike-only');
+  await expect(page.locator('#param-arriveBy')).toHaveValue('08:30');
+  await expect(page.locator('#param-depart')).toHaveValue('');
+  await expect(page.locator('#param-minBikeKm')).toHaveValue('2');
+  await expect(page.locator('#param-maxBikeKm')).toHaveValue('25');
+  await expect(page.locator('#param-maxTransfers')).toHaveValue('2');
+  await expect(page.locator('#param-hillWeight')).toHaveValue('1.5');
+  await expect(page.locator('#param-minOnPathFraction')).toHaveValue('0.4');
+  await expect(page.locator('#param-preferBikePath')).toHaveValue('true');
+
+  // The chips.
+  await expect(page.locator('#chip-goal-text')).toHaveText('max-path');
+  await expect(page.locator('#chip-when-text')).toHaveText('arr 08:30');
+  await expect(page.locator('#chip-flags-count')).toHaveText('5');
+
+  // The visible controls.
+  await expect(page.locator('input[name="ps-goal"][value="max-path"]')).toBeChecked();
+  await expect(page.locator('[data-mode="bike-only"]')).toHaveClass(/is-active/);
+  await expect(page.locator('[data-mode="bike-train"]')).not.toHaveClass(/is-active/);
+  await expect(page.locator('[data-when="arriveBy"]')).toHaveClass(/is-active/);
+  await expect(page.locator('#ps-time')).toHaveValue('08:30');
+  await expect(page.locator('#ps-hillWeight')).toHaveValue('1.5');
+  await expect(page.locator('#ps-hillWeight-out')).toHaveText('1.5');
+  await expect(page.locator('#ps-minOnPath-out')).toHaveText('40%');
+  await expect(page.locator('#ps-minBikeKm')).toHaveValue('2');
+  await expect(page.locator('#ps-maxBikeKm')).toHaveValue('25');
+  await expect(page.locator('[data-transfers="2"]')).toHaveClass(/is-active/);
+  await expect(page.locator('#ps-preferBikePath')).toBeChecked();
+
+  // Open a settings chip and close it again without touching anything: the re-plan it
+  // fires must still be the shared trip, not the page's defaults.
+  await page.evaluate(() => document.getElementById('chip-goal')?.click());
+  await expect(page.locator('#acc-goal')).toHaveAttribute('open', '');
+  await page.evaluate(() => document.getElementById('chip-goal')?.click());
+  await expect.poll(() => bodies.length).toBe(2);
+  expect(bodies[1]).toEqual(bodies[0]);
+});
+
+test('back button: the controls follow the trip the URL goes back to', async ({ page }) => {
+  await fakePlans(page);
+  await page.goto(`${BASE}/?${PARAM_TRIP}&goal=day-ride`);
+  await page.waitForFunction(() => !!(window as any).__atlas);
+  await expect(page.locator('#chip-goal-text')).toHaveText('day-ride');
+
+  // Two more history entries, written without telling the page; going back lands on the middle one.
+  await page.evaluate((trip) => {
+    history.pushState({}, '', `/?${trip}&goal=max-path&maxTransfers=3`);
+    history.pushState({}, '', `/?${trip}`);
+  }, PARAM_TRIP);
+  await page.goBack();
+
+  await expect(page.locator('#param-goal')).toHaveValue('max-path');
+  await expect(page.locator('#chip-goal-text')).toHaveText('max-path');
+  await expect(page.locator('input[name="ps-goal"][value="max-path"]')).toBeChecked();
+  await expect(page.locator('#param-maxTransfers')).toHaveValue('3');
+  await expect(page.locator('[data-transfers="3"]')).toHaveClass(/is-active/);
+  await expect(page.locator('[data-transfers="0"]')).not.toHaveClass(/is-active/);
+
+  // And back once more, to the trip the page was loaded with.
+  await page.goBack();
+  await expect(page.locator('#param-goal')).toHaveValue('day-ride');
+  await expect(page.locator('#chip-goal-text')).toHaveText('day-ride');
+  await expect(page.locator('#param-maxTransfers')).toHaveValue('0');
+  await expect(page.locator('[data-transfers="0"]')).toHaveClass(/is-active/);
+});
+
+test('recent trip: tapping it brings its params back into the controls', async ({ page }) => {
+  const bodies = await fakePlans(page);
+  // Plan a trip with its own params, so it is recorded as a recent trip.
+  await page.goto(`${BASE}/?${PARAM_TRIP}&goal=max-path&hillWeight=-1`);
+  await page.waitForFunction(() => !!(window as any).__atlas);
+  await expect(page.locator('#results .itinerary-card')).toHaveCount(1, { timeout: 5000 });
+
+  // A fresh visit: defaults everywhere, the recent trip listed.
+  await page.goto(BASE);
+  await page.waitForFunction(() => !!(window as any).__atlas);
+  await expect(page.locator('#param-goal')).toHaveValue('commute');
+  await expect(page.locator('.recents-row[data-recent]')).toHaveCount(1);
+
+  await page.locator('.recents-row[data-recent="0"]').click();
+  await expect(page.locator('#results .itinerary-card')).toHaveCount(1, { timeout: 5000 });
+  expect(bodies[bodies.length - 1]).toMatchObject({ goal: 'max-path', hillWeight: -1 });
+  await expect(page.locator('#param-goal')).toHaveValue('max-path');
+  await expect(page.locator('#chip-goal-text')).toHaveText('max-path');
+  await expect(page.locator('input[name="ps-goal"][value="max-path"]')).toBeChecked();
+  await expect(page.locator('#param-hillWeight')).toHaveValue('-1');
+  await expect(page.locator('#ps-hillWeight')).toHaveValue('-1');
+  await expect(page.locator('#chip-flags-count')).toHaveText('1');
+});
