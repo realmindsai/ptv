@@ -17,18 +17,24 @@ export function render(template: string, ctx: Record<string, unknown>): string {
   return expand(load(template), ctx);
 }
 
+// One pass over the template: what a tag is replaced with is never scanned again. Three passes (loops,
+// then raw, then escaped) read a value such as "{{{mapScript}}}" that a loop had just written as another
+// tag, and put the outer context's raw value in its place.
+const TAG = /{{#each\s+(\w+)}}([\s\S]*?){{\/each}}|{{{(\w+(?:\.\w+)*)}}}|{{(\w+(?:\.\w+)*)}}/g;
+
 function expand(s: string, ctx: Record<string, unknown>): string {
-  // {{#each items}}…{{/each}}
-  s = s.replace(/{{#each\s+(\w+)}}([\s\S]*?){{\/each}}/g, (_, key, body) => {
-    const arr = ctx[key];
-    if (!Array.isArray(arr)) return '';
-    return arr.map((item) => expand(body, item as Record<string, unknown>)).join('');
+  return s.replace(TAG, (_, each, body, rawPath, path) => {
+    // {{#each items}}…{{/each}}
+    if (each !== undefined) {
+      const arr = ctx[each];
+      if (!Array.isArray(arr)) return '';
+      return arr.map((item) => expand(body, item as Record<string, unknown>)).join('');
+    }
+    // {{{var}}} raw (no escape)
+    if (rawPath !== undefined) return String(get(ctx, rawPath) ?? '');
+    // {{var}} escaped
+    return escape(String(get(ctx, path) ?? ''));
   });
-  // {{{var}}} raw (no escape)
-  s = s.replace(/{{{(\w+(?:\.\w+)*)}}}/g, (_, path) => String(get(ctx, path) ?? ''));
-  // {{var}} escaped
-  s = s.replace(/{{(\w+(?:\.\w+)*)}}/g, (_, path) => escape(String(get(ctx, path) ?? '')));
-  return s;
 }
 
 function get(ctx: Record<string, unknown>, path: string): unknown {
