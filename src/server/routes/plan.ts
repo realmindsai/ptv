@@ -120,9 +120,9 @@ export function registerPlan(
           // minutes do not add up to that total. Left out when it rounds to nothing.
           const waitMin = typeof it.waitMin === 'number' ? Math.round(it.waitMin) : 0;
           const metaTailHtml = [
-            waitMin >= 1      ? ` · <span class="mono">${waitMin}</span> min wait` : '',
-            ascendM != null   ? ` · <span class="mono">${ascendM}</span> m ↑` : '',
-            onPathPct != null ? ` · <span class="mono">${onPathPct}%</span> path` : '',
+            waitMin >= 1      ? ` · <span class="card-stat"><span class="mono">${waitMin}</span> min wait</span>` : '',
+            ascendM != null   ? ` · <span class="card-stat"><span class="mono">${ascendM}</span> m ↑</span>` : '',
+            onPathPct != null ? ` · <span class="card-stat"><span class="mono">${onPathPct}%</span> path</span>` : '',
           ].join('');
           return {
             labels: it.labels.join(', '),

@@ -477,9 +477,9 @@ export function renderResultsSheet(result) {
     // do not add up to that total. Left out when it rounds to nothing.
     const waitMin = typeof it.waitMin === 'number' ? Math.round(it.waitMin) : 0;
     const metaTail =
-      (waitMin >= 1      ? ` · <span class="mono">${waitMin}</span> min wait` : '') +
-      (ascendM != null   ? ` · <span class="mono">${ascendM}</span> m ↑` : '') +
-      (onPathPct != null ? ` · <span class="mono">${onPathPct}%</span> path` : '');
+      (waitMin >= 1      ? ` · <span class="card-stat"><span class="mono">${waitMin}</span> min wait</span>` : '') +
+      (ascendM != null   ? ` · <span class="card-stat"><span class="mono">${ascendM}</span> m ↑</span>` : '') +
+      (onPathPct != null ? ` · <span class="card-stat"><span class="mono">${onPathPct}%</span> path</span>` : '');
     const legendHtml = segs.map((s) => `<span class="seg-legend"><span class="seg-legend__chip seg-legend__chip--${s.kind}"></span>${escHtml(s.label)}</span>`).join('');
     return `<article class="itinerary-card" data-label="${dataLabel}">
       <header class="itinerary-card__head">
@@ -490,9 +490,9 @@ export function renderResultsSheet(result) {
       ${segmentBarHtml(segs)}
       <div class="seg-bar__legend">${legendHtml}</div>
       <div class="itinerary-card__meta">
-        <span class="mono">${it.bikeKm.toFixed(1)}</span> km bike ·
-        <span class="mono">${it.transfers}</span> transfers ·
-        <span class="mono">${it.trainMin.toFixed(0)}</span> min train${metaTail}
+        <span class="card-stat"><span class="mono">${it.bikeKm.toFixed(1)}</span> km bike</span> ·
+        <span class="card-stat"><span class="mono">${it.transfers}</span> transfers</span> ·
+        <span class="card-stat"><span class="mono">${it.trainMin.toFixed(0)}</span> min train</span>${metaTail}
       </div>
       <div class="itinerary-card__actions">
         <button type="button" class="action-btn" data-action="share" data-label="${dataLabel}">↗ share</button>
