@@ -171,4 +171,38 @@ describe('url-state', () => {
       minOnPathFraction: 0.5,
     });
   });
+
+  // ptv-1px: the pill showed raw coordinates after browser back, because only lat/lon were in the URL.
+  // The labels have travelled as from_l / to_l since 8b07c3f; nothing held them there.
+  describe('place labels', () => {
+    const state = {
+      origin: { lat: -37.6389, lon: 145.1922, _label: 'Hurstbridge VIC' },
+      destination: { lat: -37.81, lon: 144.96, _label: 'Flinders St & Swanston St, Melbourne' },
+      params: { ...DEFAULTS },
+    };
+
+    it('writes each label beside its coordinates, percent-encoded', () => {
+      expect(encodeUrlState(state)).toBe(
+        'from=-37.6389,145.1922&to=-37.81,144.96&from_l=Hurstbridge%20VIC&to_l=Flinders%20St%20%26%20Swanston%20St%2C%20Melbourne',
+      );
+    });
+
+    it('brings the labels back on decode', () => {
+      const decoded = decodeUrlState(`?${encodeUrlState(state)}`);
+      expect(decoded?.origin).toEqual(state.origin);
+      expect(decoded?.destination).toEqual(state.destination);
+    });
+
+    it('leaves a point with no label, or an empty one, as bare coordinates', () => {
+      const bare = { origin: { lat: -37.78, lon: 144.96, _label: '' }, destination: { lat: -37.86, lon: 144.92 }, params: { ...DEFAULTS } };
+      expect(encodeUrlState(bare)).toBe('from=-37.78,144.96&to=-37.86,144.92');
+      const decoded = decodeUrlState('from=-37.78,144.96&to=-37.86,144.92');
+      expect(decoded?.origin).toEqual({ lat: -37.78, lon: 144.96 });
+      expect(decoded?.destination).toEqual({ lat: -37.86, lon: 144.92 });
+    });
+
+    it('ignores a label whose point is missing', () => {
+      expect(decodeUrlState('from_l=Nowhere')).toEqual({ origin: null, destination: null, params: {} });
+    });
+  });
 });
