@@ -7,11 +7,14 @@ import { registerGeocode } from './routes/geocode';
 import { registerPlan, type PlanFn } from './routes/plan';
 import { registerPage } from './routes/page';
 import { Nominatim } from './nominatim';
+import { Photon } from './photon';
 import { Cache, makeRedisClient } from './cache';
 
 export type AppOptions = {
   logger?: FastifyBaseLogger | boolean;
   nominatimUrl?: string;
+  /** Photon base URL for the search box. null turns it off; unset reads PHOTON_URL. */
+  photonUrl?: string | null;
   cache?: Cache | null;
   planFn?: PlanFn;
 };
@@ -24,6 +27,9 @@ export function createApp(opts: AppOptions = {}): FastifyInstance {
 
   const nominatimUrl = opts.nominatimUrl ?? process.env.NOMINATIM_URL ?? 'http://localhost:8094';
   const nominatim = new Nominatim(nominatimUrl);
+  // PHOTON_URL unset = Photon off, and the search box matches whole words only (Nominatim).
+  const photonUrl = opts.photonUrl !== undefined ? opts.photonUrl : process.env.PHOTON_URL;
+  const photon = photonUrl ? new Photon(photonUrl) : undefined;
   const cache = opts.cache !== undefined
     ? opts.cache
     : (() => {
@@ -33,7 +39,7 @@ export function createApp(opts: AppOptions = {}): FastifyInstance {
 
   registerStatic(app);
   registerHealth(app, [nominatimCheck(nominatimUrl)]);
-  registerGeocode(app, { nominatim, cache });
+  registerGeocode(app, { nominatim, photon, cache });
   registerPlan(app, { planFn: opts.planFn, nominatim, cache });
   registerPage(app);
   return app;
