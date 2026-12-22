@@ -67,3 +67,28 @@ describe('runTurn (OpenRouter)', () => {
     expect(log.lines()).toEqual([]);
   });
 });
+
+// ptv-4ml: the prompt tells the model which of the plan tool's fields are the trip's own times.
+describe('runTurn: the system prompt', () => {
+  it('names the plan fields for leaving the origin and reaching the destination', async () => {
+    process.env.OPENROUTER_API_KEY = 'test';
+    const bodies: any[] = [];
+    const fetchImpl = (async (_url: string, init: { body: string }) => {
+      bodies.push(JSON.parse(init.body));
+      return new Response(streamFromChunks([{ choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }]), { status: 200 });
+    }) as any;
+    for await (const _ of runTurn(
+      { messages: [{ role: 'user', content: 'hi' }] },
+      {
+        tools: { geocode: echoTool, plan: echoTool, bike_route: echoTool, search_stops: echoTool, nearby_stops: echoTool, schedule: echoTool },
+        model: 'test/model', fetchImpl,
+      } as any,
+    )) { /* drain */ }
+    const system = bodies[0].messages[0];
+    expect(system.role).toBe('system');
+    expect(system.content).toContain('leaveOriginByLocal');
+    expect(system.content).toContain('arriveDestinationLocal');
+    expect(system.content).not.toContain('tripArriveLocal');
+    expect(log.lines()).toEqual([expect.objectContaining({ msg: 'ptv-chat:turn_summary' })]);
+  });
+});

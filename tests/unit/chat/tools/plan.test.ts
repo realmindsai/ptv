@@ -102,3 +102,86 @@ describe('plan tool', () => {
     }));
   });
 });
+
+// ptv-4ml: the summary used to carry tripDepartLocal / tripArriveLocal, which were the first
+// train's departure and the last train's arrival. The model quoted them as the trip's own times,
+// an hour early for a trip that ends with a long ride.
+describe('plan tool: the trip window in a summary', () => {
+  const A = { lat: -37.867, lon: 144.98 };
+  const B = { lat: -37.639, lon: 145.192 };
+  const S = { lat: -37.82, lon: 145.0 };
+
+  const bike = (min: number, km: number) => ({ mode: 'bike' as const, from: A, to: S, km, min, geometry: { type: 'LineString', coordinates: [] } });
+  const train = (departUtc: string, arriveUtc: string, fromStopName: string, toStopName: string) => ({
+    mode: 'train' as const, from: S, to: S, routeName: 'Hurstbridge', fromStopName, toStopName,
+    departUtc, arriveUtc, runRef: 'r1', geometry: { type: 'LineString', coordinates: [] },
+  });
+  const itinerary = (legs: unknown[]) => ({
+    labels: ['recommended'], totalTimeMin: 103, bikeKm: 18.4, bikeMin: 79,
+    trainKm: 15, trainMin: 24, waitMin: 0, transfers: 0, legs,
+  });
+
+  async function summaryOf(legs: unknown[]): Promise<Record<string, unknown>> {
+    const ctx: ChatCtx = { emit: () => {} };
+    const planFn = vi.fn().mockResolvedValue({ query: {} as any, itineraries: [itinerary(legs)] });
+    const out = await makePlanTool(ctx, planFn, () => 'id').handler({ from: A, to: B } as any) as any;
+    expect(out.ok).toBe(true);
+    return out.summaries[0];
+  }
+
+  it('gives the time to leave the origin and the time at the destination, rides included', async () => {
+    // 2026-09-16 is a Wednesday; Melbourne is UTC+10 that day. The train runs 11:44 to 12:08.
+    const s = await summaryOf([
+      bike(20.2, 5),
+      train('2026-09-16T01:44:00Z', '2026-09-16T02:08:00Z', 'Richmond', 'Nunawading'),
+      bike(59.4, 13.4),
+    ]);
+    expect(s.leaveOriginByLocal).toBe('11:24 (Wed)');
+    expect(s.firstTrainDepartLocal).toBe('11:44 (Wed)');
+    expect(s.lastTrainArriveLocal).toBe('12:08 (Wed)');
+    expect(s.arriveDestinationLocal).toBe('13:07 (Wed)');
+    // The same minutes the legs show, so the model's own sum agrees: 12:08 + 59 = 13:07.
+    expect((s.legs as any[]).map((l) => l.min)).toEqual([20, undefined, 59]);
+  });
+
+  it('no longer offers the train window under a name that reads as the trip', async () => {
+    const s = await summaryOf([bike(20, 5), train('2026-09-16T01:44:00Z', '2026-09-16T02:08:00Z', 'Richmond', 'Nunawading'), bike(59, 13.4)]);
+    expect(s).not.toHaveProperty('tripDepartLocal');
+    expect(s).not.toHaveProperty('tripArriveLocal');
+  });
+
+  it('equals the train times when the trip starts and ends at a station', async () => {
+    const s = await summaryOf([train('2026-09-16T01:44:00Z', '2026-09-16T02:08:00Z', 'Richmond', 'Nunawading')]);
+    expect(s.leaveOriginByLocal).toBe('11:44 (Wed)');
+    expect(s.arriveDestinationLocal).toBe('12:08 (Wed)');
+  });
+
+  it('spans both trains of a transfer, and leaves a ride between them out of both ends', async () => {
+    const s = await summaryOf([
+      bike(10, 2),
+      train('2026-09-16T01:44:00Z', '2026-09-16T02:08:00Z', 'Richmond', 'Clifton Hill'),
+      bike(7, 1.5),
+      train('2026-09-16T02:20:00Z', '2026-09-16T02:50:00Z', 'Clifton Hill', 'Eltham'),
+      bike(15, 4),
+      bike(5, 1),
+    ]);
+    expect(s.leaveOriginByLocal).toBe('11:34 (Wed)');
+    expect(s.firstTrainDepartLocal).toBe('11:44 (Wed)');
+    expect(s.lastTrainArriveLocal).toBe('12:50 (Wed)');
+    expect(s.arriveDestinationLocal).toBe('13:10 (Wed)');
+  });
+
+  it('names the next day when the last ride ends after midnight', async () => {
+    // Train arrives 23:50 Wednesday; a 30 minute ride ends 00:20 Thursday.
+    const s = await summaryOf([bike(5, 1), train('2026-09-16T13:20:00Z', '2026-09-16T13:50:00Z', 'Richmond', 'Eltham'), bike(30, 8)]);
+    expect(s.lastTrainArriveLocal).toBe('23:50 (Wed)');
+    expect(s.arriveDestinationLocal).toBe('00:20 (Thu)');
+  });
+
+  it('has no clock times for a bike-only trip, which the planner does not time', async () => {
+    const s = await summaryOf([bike(95, 28)]);
+    for (const k of ['leaveOriginByLocal', 'firstTrainDepartLocal', 'lastTrainArriveLocal', 'arriveDestinationLocal']) {
+      expect(s[k]).toBeUndefined();
+    }
+  });
+});

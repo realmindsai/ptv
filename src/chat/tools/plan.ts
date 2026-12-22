@@ -89,13 +89,37 @@ function buildRequest(a: PlanArgs): PlanRequest {
   };
 }
 
+// The clock times of a trip that has a train in it, in Melbourne local time. The trains fix the
+// clock; the rides before the first train and after the last one are added on at each end.
+// A bike-only trip has none: the planner routes it but does not time it.
+//
+// These used to be two fields, tripDepartLocal and tripArriveLocal, that held the first train's
+// departure and the last train's arrival. The model quoted them as the trip's own times, an hour
+// early for a trip ending in a 59 minute ride (ptv-4ml). Each field is now named for the place
+// it is a time at, and the two ends of the trip are given outright so nothing has to be added up.
+function tripWindow(it: Itinerary) {
+  const firstTrain = it.legs.findIndex((l) => l.mode === 'train');
+  if (firstTrain < 0) return {};
+  let lastTrain = firstTrain;
+  it.legs.forEach((l, i) => { if (l.mode === 'train') lastTrain = i; });
+  const first = it.legs[firstTrain] as Extract<Leg, { mode: 'train' }>;
+  const last = it.legs[lastTrain] as Extract<Leg, { mode: 'train' }>;
+
+  // Whole minutes per ride, as summarizeLeg shows them, so a sum done from the legs agrees.
+  const rideMin = (legs: Leg[]) => legs.reduce((sum, l) => sum + (l.mode === 'bike' ? Math.round(l.min) : 0), 0);
+  const shifted = (iso: string, minutes: number) => new Date(Date.parse(iso) + minutes * 60_000).toISOString();
+
+  return {
+    // Latest time to leave the origin and still make the first train.
+    leaveOriginByLocal: melbLocal(shifted(first.departUtc, -rideMin(it.legs.slice(0, firstTrain)))),
+    firstTrainDepartLocal: melbLocal(first.departUtc),
+    lastTrainArriveLocal: melbLocal(last.arriveUtc),
+    // Time at the destination: the last train's arrival plus the ride from its station.
+    arriveDestinationLocal: melbLocal(shifted(last.arriveUtc, rideMin(it.legs.slice(lastTrain + 1)))),
+  };
+}
+
 function summarize(it: Itinerary) {
-  // Pull the first train leg's depart / last train leg's arrive as the trip
-  // window. For bike-only itineraries these are undefined.
-  const trainLegs = it.legs.filter((l): l is Extract<Leg, { mode: 'train' }> => l.mode === 'train');
-  const tripDepartLocal = trainLegs[0] ? melbLocal(trainLegs[0].departUtc) : undefined;
-  const tripArriveLocal = trainLegs.length > 0
-    ? melbLocal(trainLegs[trainLegs.length - 1].arriveUtc) : undefined;
 
   return {
     label: it.labels[0],
@@ -109,8 +133,7 @@ function summarize(it: Itinerary) {
     transfers: it.transfers,
     bikeKmOnPath: it.bikeKmOnPath ?? undefined,
     // Trip window (Melbourne local time), if any train legs exist.
-    tripDepartLocal,
-    tripArriveLocal,
+    ...tripWindow(it),
     // Per-leg breakdown so you can quote exact route + departure/arrival times.
     legs: it.legs.map(summarizeLeg),
     // Elevation analytics aggregated across all bike legs (from GraphHopper).
@@ -145,6 +168,10 @@ export function makePlanTool(
       '"most-bike"), each with a per-leg breakdown including real train departure ' +
       'and arrival times in Melbourne local. Call multiple times to compare goals ' +
       'or modes.\n\n' +
+      'A route with a train also gives the whole trip\'s times: leaveOriginByLocal ' +
+      '(latest time to leave the origin and make the first train) and ' +
+      'arriveDestinationLocal (time at the destination, after the last ride). ' +
+      'firstTrainDepartLocal and lastTrainArriveLocal are times at stations.\n\n' +
       'Time arguments (`depart`, `arriveBy`):\n' +
       '- "HH:MM" — interpreted as TODAY in Melbourne local. Use this only when the ' +
       '  user is asking about today.\n' +
