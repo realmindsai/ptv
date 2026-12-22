@@ -116,7 +116,11 @@ export function registerPlan(
           const ascendM = typeof it.ascendM === 'number' ? Math.round(it.ascendM) : null;
           const onPathPct = (typeof it.bikeKmOnPath === 'number' && it.bikeKm > 0)
             ? Math.round(100 * it.bikeKmOnPath / it.bikeKm) : null;
+          // Wait is part of the total at the top of the card; without it the bike and train
+          // minutes do not add up to that total. Left out when it rounds to nothing.
+          const waitMin = typeof it.waitMin === 'number' ? Math.round(it.waitMin) : 0;
           const metaTailHtml = [
+            waitMin >= 1      ? ` · <span class="mono">${waitMin}</span> min wait` : '',
             ascendM != null   ? ` · <span class="mono">${ascendM}</span> m ↑` : '',
             onPathPct != null ? ` · <span class="mono">${onPathPct}%</span> path` : '',
           ].join('');
