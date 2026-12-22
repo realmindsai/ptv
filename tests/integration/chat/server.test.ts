@@ -3,6 +3,7 @@ import Fastify from 'fastify';
 import { registerHealth, openRouterCheck } from '../../../src/chat/routes/health';
 import { endPool } from '../../../src/chat/log/pool';
 import { createChatApp } from '../../../src/chat/server';
+import { NOOP_LOGGER } from '../../../src/chat/log/types';
 
 describe('GET /healthz', () => {
   it('returns ok with uptime', async () => {
@@ -19,7 +20,7 @@ describe('GET /healthz', () => {
 
 describe('createChatApp', () => {
   it('creates an app with /healthz wired', async () => {
-    const app = createChatApp({ logger: false });
+    const app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({ method: 'GET', url: '/healthz' });
     expect(res.statusCode).toBe(200);
     await app.close();
@@ -35,6 +36,7 @@ describe('POST /api/chat', () => {
     };
     const app = createChatApp({
       logger: false,
+      chatLogger: NOOP_LOGGER,
       runTurnFn: fakeRunTurn as any,
       buildTools: () => ({}) as any,
     });
@@ -60,6 +62,7 @@ describe('POST /api/chat', () => {
     };
     const app = createChatApp({
       logger: false,
+      chatLogger: NOOP_LOGGER,
       runTurnFn: fakeRunTurn as any,
       buildTools: (ctx) => ({
         // Each "tool" here is just a function for the test; in production it's a {handler} bag.
@@ -83,6 +86,7 @@ describe('createChatApp default buildTools', () => {
   it('builds all five tools from a ctx', async () => {
     const app = createChatApp({
       logger: false,
+      chatLogger: NOOP_LOGGER,
       runTurnFn: async function*({}: any, opts: any) {
         const names = Object.keys(opts.tools);
         yield { type: 'text_delta', delta: names.sort().join(',') };
@@ -101,7 +105,7 @@ describe('createChatApp default buildTools', () => {
 
 describe('GET /', () => {
   it('serves the SPA shell', async () => {
-    const app = createChatApp({ logger: false });
+    const app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     await app.ready();
     const res = await app.inject({ method: 'GET', url: '/' });
     expect(res.statusCode).toBe(200);
@@ -111,7 +115,7 @@ describe('GET /', () => {
   });
 
   it('serves static bundle at /static/app.js', async () => {
-    const app = createChatApp({ logger: false });
+    const app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     await app.ready();
     const res = await app.inject({ method: 'GET', url: '/static/app.js' });
     expect(res.statusCode).toBe(200);
@@ -123,7 +127,7 @@ describe('GET /', () => {
 // actually work against OpenRouter and the ptv_chat database.
 describe.skipIf(!process.env.OPENROUTER_API_KEY || !process.env.PTV_CHAT_PG_URL)('GET /readyz (live deps)', () => {
   it('is 200 with the configured OpenRouter key and logging role', async () => {
-    const app = createChatApp({ logger: false });
+    const app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const res = await app.inject({ method: 'GET', url: '/readyz' });
     expect(res.json()).toEqual({
       status: 'ready',

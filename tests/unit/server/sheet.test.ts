@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it, beforeEach } from 'vitest';
+import './leaflet-warning';
 // @ts-expect-error - importing untyped JS module
 import { snapSheet, cycleSnap, expandAccordion, collapseAccordion } from '../../../src/server/static-assets/atlas.js';
 

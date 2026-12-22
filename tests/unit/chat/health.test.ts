@@ -4,6 +4,7 @@ import {
   registerHealth, openRouterCheck, loggingCheck, graphHopperCheck,
 } from '../../../src/chat/routes/health';
 import { createChatApp } from '../../../src/chat/server';
+import { NOOP_LOGGER } from '../../../src/chat/log/types';
 import { _resetPoolForTests } from '../../../src/chat/log/pool';
 
 function fetchReturning(status: number) {
@@ -164,7 +165,7 @@ describe('createChatApp readiness wiring', () => {
     const f = vi.fn(async () => new Response('OK', { status: 200 }));
     vi.stubGlobal('fetch', f);
     _resetPoolForTests();
-    const app = createChatApp({ logger: false });
+    const app = createChatApp({ logger: false, chatLogger: NOOP_LOGGER });
     const ready = await app.inject({ method: 'GET', url: '/readyz' });
     expect(ready.statusCode).toBe(503);
     expect(ready.json().checks).toMatchObject({

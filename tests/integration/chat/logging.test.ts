@@ -7,23 +7,38 @@ import { makeLogger } from '../../../src/chat/log/logger';
 const PG = process.env.PTV_CHAT_PG_URL;
 // Writes go through the insert-only writer role, exactly as in production.
 // Read-back and cleanup need SELECT/DELETE, which only ptv_chat_reader holds
-// (src/chat/log/reader_role.sql). Until that role is applied and
-// PTV_CHAT_PG_READ_URL is in .env.sops, the fallback to the writer URL makes
-// this test fail with 42501 on the read-back. That is a known red, not a
-// logging failure: the writer's inserts succeed (ptv-cjd).
-const PG_READ = process.env.PTV_CHAT_PG_READ_URL || PG;
+// (src/chat/log/reader_role.sql). Its URL is an operator credential: it lives
+// in 1Password and is exported as PTV_CHAT_PG_READ_URL by whoever runs this,
+// never added to .env.sops, because the public ptv-chat container loads that
+// whole file and must not be able to read the logs back (ptv-cjd).
+const PG_READ = process.env.PTV_CHAT_PG_READ_URL;
 
-describe.skipIf(!PG)('Postgres logging integration', () => {
+// The fixture goes into the real ptv_chat database, so this suite runs only
+// when it can also take the fixture out again. With the writer URL alone it
+// used to write, fail the read-back with 42501, and leave its rows behind:
+// 60 events had piled up under this id by 2026-12-22 (ptv-eby).
+const conversationId = '99999999-9999-4999-8999-999999999990';
+const clientId       = '99999999-9999-4999-8999-999999999991';
+
+describe.skipIf(!PG || !PG_READ)('Postgres logging integration', () => {
   let pool: Pool;
   let readPool: Pool;
+
+  // events rows go with the conversation (ON DELETE CASCADE).
+  const removeFixture = () =>
+    readPool.query('DELETE FROM conversations WHERE id = $1', [conversationId]);
 
   beforeAll(async () => {
     pool = new Pool({ connectionString: PG!, max: 2 });
     readPool = new Pool({ connectionString: PG_READ!, max: 2 });
     await pool.query(`SELECT 1`);
+    // Rows left by a run that died before its cleanup would fail this one.
+    await removeFixture();
   });
 
   afterAll(async () => {
+    // Here, not at the end of the test: a failed assertion must not strand rows.
+    await removeFixture();
     await pool.end();
     await readPool.end();
   });
@@ -47,9 +62,6 @@ describe.skipIf(!PG)('Postgres logging integration', () => {
       chatLogger: logger,
     });
 
-    const conversationId = '99999999-9999-4999-8999-999999999990';
-    const clientId       = '99999999-9999-4999-8999-999999999991';
-
     const res = await app.inject({
       method: 'POST',
       url: '/api/chat',
@@ -72,7 +84,5 @@ describe.skipIf(!PG)('Postgres logging integration', () => {
       'user_msg', 'tool_call', 'tool_result', 'assistant_msg', 'turn_end',
     ]);
     expect(rows.rows[3].payload.content).toBe('Here is your route.');
-
-    await readPool.query('DELETE FROM conversations WHERE id = $1', [conversationId]);
   });
 });

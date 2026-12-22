@@ -9,8 +9,9 @@
 --
 -- Apply on totoro (CREATE ROLE needs a superuser or CREATEROLE):
 --   sudo -u postgres psql -p 5433 -d ptv_chat -v ON_ERROR_STOP=1 -f reader_role.sql
--- Then set a password out of band and store it in .env.sops as
--- PTV_CHAT_PG_READ_URL — never in this file:
+-- Then set a password out of band and keep it in 1Password, exported as
+-- PTV_CHAT_PG_READ_URL by the operator who needs it. Never in this file, and
+-- not in .env.sops either: the container loads all of that file.
 --   sudo -u postgres psql -p 5433 -d ptv_chat -c "\password ptv_chat_reader"
 
 DO $$

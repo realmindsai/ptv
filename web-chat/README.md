@@ -172,10 +172,14 @@ sudo -u postgres psql -p 5433 -d ptv_chat -v ON_ERROR_STOP=1 -f src/chat/log/rea
 sudo -u postgres psql -p 5433 -d ptv_chat -c "\password ptv_chat_reader"
 ```
 
-Place `<writer-pw>` into `.env.sops` as `PTV_CHAT_PG_URL`, and the reader
-password as `PTV_CHAT_PG_READ_URL` (see "Secrets" below). The writer is
-insert-only on purpose: the internet-facing container holds it. Reading logs
-back (`ptv chat-eval replay`, the logging integration test) uses the reader.
+Place `<writer-pw>` into `.env.sops` as `PTV_CHAT_PG_URL` (see "Secrets" below).
+The writer is insert-only on purpose: the internet-facing container holds it.
+
+The reader password does **not** go in `.env.sops`. Compose hands the whole
+decrypted file to the container (`env_file: .env`), so a reader URL there would
+give the public container the read access the writer role exists to withhold.
+Keep it in 1Password and export `PTV_CHAT_PG_READ_URL` in the shell that reads
+logs back (`ptv chat-eval replay`, the logging integration test).
 
 ### Secrets — SOPS + age
 
