@@ -3,6 +3,9 @@ import { parseSseChunks, runAgentLoop } from '../../../src/llm/openrouter';
 import type { SseEvent } from '../../../src/chat/types';
 import type { AgentLoopOptions } from '../../../src/llm/types';
 import { z } from 'zod';
+import { captureAgentLog } from './agent-log';
+
+const log = captureAgentLog();
 
 function asReadable(body: string): ReadableStream<Uint8Array> {
   const enc = new TextEncoder();
@@ -92,6 +95,10 @@ describe('runAgentLoop', () => {
     expect(events.find((e) => e.type === 'text_delta' && e.delta === 'Hi ')).toBeTruthy();
     expect(events.find((e) => e.type === 'text_delta' && e.delta === 'there.')).toBeTruthy();
     expect(events[events.length - 1]).toEqual({ type: 'turn_end' });
+    // One summary line for the turn: two chunks read, no tools.
+    expect(log.lines()).toEqual([
+      { level: 30, msg: 'ptv-chat:turn_summary', totalMs: expect.any(Number), sdkMsgCount: 2, toolTotalMs: 0, nonToolMs: expect.any(Number), tools: {} },
+    ]);
   });
 
   it('round-trips a single tool call', async () => {
@@ -122,6 +129,14 @@ describe('runAgentLoop', () => {
     expect(call).toMatchObject({ type: 'tool_call', name: 'echo', args: { msg: 'hi' } });
     expect(result).toMatchObject({ type: 'tool_result', ok: true });
     expect(events.find((e) => e.type === 'text_delta' && e.delta === 'Done.')).toBeTruthy();
+    // The tool call is logged, then the turn's summary counts it.
+    expect(log.lines()).toEqual([
+      { level: 30, msg: 'ptv-chat:tool', tool: 'echo', durationMs: expect.any(Number), ok: true },
+      expect.objectContaining({
+        msg: 'ptv-chat:turn_summary', sdkMsgCount: 4,
+        tools: { echo: { count: 1, totalMs: expect.any(Number), maxMs: expect.any(Number) } },
+      }),
+    ]);
   });
 
   it('emits ok=false tool_result on malformed arguments JSON', async () => {
@@ -143,6 +158,11 @@ describe('runAgentLoop', () => {
     for await (const ev of runAgentLoop('x', opts)) events.push(ev);
     const result = events.find((e) => e.type === 'tool_result');
     expect(result).toMatchObject({ type: 'tool_result', ok: false });
+    // The failed call is logged with its reason, and still counted in the summary.
+    expect(log.lines()).toEqual([
+      { level: 30, msg: 'ptv-chat:tool', tool: 'echo', durationMs: expect.any(Number), ok: false, err: expect.stringMatching(/^JSON parse failed: /) },
+      expect.objectContaining({ msg: 'ptv-chat:turn_summary', tools: { echo: expect.objectContaining({ count: 1 }) } }),
+    ]);
   });
 });
 
@@ -161,5 +181,6 @@ describe('runAgentLoop usage capture', () => {
     for await (const ev of runAgentLoop('hi', opts)) events.push(ev);
     const end = events.find((e) => e.type === 'turn_end') as any;
     expect(end.usage).toEqual({ prompt_tokens: 100, completion_tokens: 20, total_tokens: 120 });
+    expect(log.lines()).toEqual([expect.objectContaining({ msg: 'ptv-chat:turn_summary', sdkMsgCount: 2, tools: {} })]);
   });
 });
