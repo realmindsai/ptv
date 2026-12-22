@@ -540,6 +540,7 @@ export function renderRecentsAccordion(sm) {
         destination: t.destination,
         params: { ...sm.state.params, ...(t.params || {}) },
       });
+      projectParamsToControls(sm.state.params);
       collapseAccordion('recents');
       snapSheet('peek');
       firePlan(sm);
@@ -809,6 +810,7 @@ export function wirePopstate(sm) {
       params: { ...DEFAULTS, ...decoded.params },
       lastResult: null,
     });
+    projectParamsToControls(sm.state.params);
     if (decoded.origin && decoded.destination) firePlan(sm, { fromPopstate: true });
   });
 }
@@ -989,6 +991,61 @@ function bindStaticParamControls(sm) {
   root.__paramControlsBound = true;
 }
 
+/**
+ * Write a whole set of params into the settings UI: the ten hidden #param-* inputs, the visible
+ * controls in the accordions, and the chips.
+ *
+ * Called when a trip arrives from outside the controls: a URL on load, the back button, a tap on
+ * a recent trip. It is not a state projector on purpose. Between a change to a control and the
+ * chip tap that applies it, the form is ahead of state.params, and projecting on every setState
+ * (a map click, say) would throw that pending change away.
+ *
+ * Without this, a shared link planned the right trip while the chips and hidden inputs still held
+ * the page's defaults, and the next settings tap planned with the defaults instead (ptv-65m).
+ */
+export function projectParamsToControls(params) {
+  const p = { ...DEFAULTS, ...params };
+  const byId = (id) => document.getElementById(id);
+  const setValue = (id, v) => { const el = byId(id); if (el) el.value = v; };
+  const setText  = (id, t) => { const el = byId(id); if (el) el.textContent = t; };
+  const activate = (attr, value) => {
+    document.querySelectorAll(`[data-${attr}]`).forEach((b) => {
+      b.classList.toggle('is-active', b.dataset[attr] === value);
+    });
+  };
+  const onPath = (p.minOnPathFraction === '' || p.minOnPathFraction == null) ? 0 : Number(p.minOnPathFraction);
+
+  // Hidden inputs, in the string forms syncParamsFromHiddenInputs reads back.
+  setValue('param-mode',              p.mode);
+  setValue('param-goal',              p.goal);
+  setValue('param-depart',            p.depart || '');
+  setValue('param-arriveBy',          p.arriveBy || '');
+  setValue('param-minBikeKm',         String(p.minBikeKm));
+  setValue('param-maxBikeKm',         String(p.maxBikeKm));
+  setValue('param-maxTransfers',      String(p.maxTransfers));
+  setValue('param-hillWeight',        String(p.hillWeight));
+  setValue('param-minOnPathFraction', onPath === 0 ? '' : String(onPath));
+  setValue('param-preferBikePath',    String(!!p.preferBikePath));
+
+  // Visible controls.
+  activate('when', p.arriveBy ? 'arriveBy' : p.depart ? 'depart' : 'now');
+  // Arrive-by first, to match the button made active on the line above.
+  setValue('ps-time', p.arriveBy || p.depart || '');
+  document.querySelectorAll('input[name="ps-goal"]').forEach((r) => { r.checked = r.value === p.goal; });
+  activate('mode', p.mode);
+  setValue('ps-hillWeight', String(p.hillWeight));
+  setText('ps-hillWeight-out', String(p.hillWeight));
+  setValue('ps-minOnPath', String(onPath));
+  setText('ps-minOnPath-out', `${Math.round(onPath * 100)}%`);
+  setValue('ps-minBikeKm', String(p.minBikeKm));
+  setValue('ps-maxBikeKm', String(p.maxBikeKm));
+  activate('transfers', String(p.maxTransfers));
+  const pbp = byId('ps-preferBikePath');
+  if (pbp) pbp.checked = !!p.preferBikePath;
+
+  refreshChipLabels();
+}
+
 export function refreshChipLabels() {
   const goalEl = document.getElementById('param-goal');
   const departEl = document.getElementById('param-depart');
@@ -1124,6 +1181,7 @@ export function init() {
       destination: decoded.destination,
       params: { ...DEFAULTS, ...decoded.params },
     });
+    projectParamsToControls(sm.state.params);
     if (decoded.origin && decoded.destination) firePlan(sm);
   }
 
