@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.6
 
 # ─── stage 1: build ──────────────────────────────────────────────
-FROM node:20-alpine AS build
+FROM node:22.24.0-alpine AS build
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -14,7 +14,7 @@ COPY scripts ./scripts
 RUN npm run build
 
 # ─── stage 2: runtime ────────────────────────────────────────────
-FROM node:20-alpine AS runtime
+FROM node:22.24.0-alpine AS runtime
 WORKDIR /app
 
 # Install runtime deps only.
